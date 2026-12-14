@@ -1,0 +1,29 @@
+{
+  "name": "@local/go-orch",
+  "version": "0.2.1",
+  "private": true,
+  "description": "GoOrch orchestration on the OpenCode Go subscription: GLM-5.3 leads and plans, DeepSeek V4.1 Flash executes, a clean-context reviewer checks the diff, and the session panel shows roles, tasks and allowance.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./policy": "./policy.js",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "policy.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

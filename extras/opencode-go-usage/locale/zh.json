@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode Go 用量",
+    "description": "在输入框下方显示 OpenCode Go 的 5 小时、每周和每月额度还剩多少、订阅还剩几天，并在会话模型从 DeepSeek Flash 切换走时给出警告；每分钟通过 OPENCODE_GO_API_KEY 从 opencode.ai 刷新一次，不会发起模型请求。"
+  }
+}

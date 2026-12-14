@@ -1,0 +1,6 @@
+- insert:
+    - id: opencode-go-usage
+      name: '@local/opencode-go-usage'
+      config:
+        apiKeyEnv: OPENCODE_GO_API_KEY
+        refreshMs: 60000

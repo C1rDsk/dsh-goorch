@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode Go limit",
+    "description": "Shows how much of the OpenCode Go allowance remains in the 5-hour, weekly, and monthly windows, how many days are left in the subscription, and warns when the Session's model is switched away from DeepSeek Flash, on rows under the composer. It refreshes from opencode.ai every minute with the OPENCODE_GO_API_KEY credential and makes no model requests."
+  }
+}
