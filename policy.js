@@ -14,6 +14,9 @@
  * - `maxWorkers`: concurrent executors the lead may start (default 5).
  * - `maxReturns`: failed returns before the lead stops and asks (default 2).
  * - `artifact`: plan artifact file name (default `GoOrch.md`).
+ * - `sky`: mount the Sky delegation path for the lead (default true).
+ * - `skyChecks`: `host` (file-integrity only, no project tests) or `full`
+ *   (Sky runs the task's checks in a container). Default `host`.
  */
 
 export const name = 'goorch-policy'
@@ -44,6 +47,8 @@ export function apply(ctx, config = {}) {
  */
 export function policyText(config = {}) {
   const role = String(config.role || 'lead')
+  const sky = config.sky !== false
+  const skyChecks = config.skyChecks === 'full' ? 'full' : 'host'
   const commits = config.commits !== false
   const rawWorkers = Number(config.maxWorkers)
   const maxWorkers = Number.isFinite(rawWorkers) && rawWorkers > 0 ? Math.trunc(rawWorkers) : 5
@@ -66,6 +71,7 @@ export function policyText(config = {}) {
       `- Доска обязательна. Каждая задача — team_task_create с критерием готовности, списком файлов (writeScopes) и зависимостями. Одна задача — один проверяемый результат.`,
       '- Планируй параллельные ветки: задачи без общей зависимости должны идти одновременно. Цепочка «каждая следующая после предыдущей» оправдана только реальной зависимостью — иначе исполнители простаивают.',
       `- Одновременно работают не больше ${maxWorkers} исполнителей. Запускай их инструментом subagent с agent_preset "goorch-worker".`,
+      ...skyLines(sky, skyChecks),
       `- Исполнитель вернул задачу без успеха ${maxReturns} раза — дальше не отправляй. Остановись и спроси человека (ask_user_question): что уже сделано, где упёрлись, какие варианты.`,
       '- Проверку придумывай сам: команда должна действительно проверять критерий задачи, а не просто завершаться успехом.',
       `- Веди артефакт ${artifact} в корне рабочей папки: цель, план, задачи, принятые решения, статус. Обновляй его после каждой принятой задачи — он переживает компакцию контекста.`,
@@ -110,4 +116,33 @@ export function policyText(config = {}) {
   }
 
   return ''
+}
+
+/**
+ * The Sky delegation block for the lead. `skyChecks` states what the installed
+ * check engine can actually run, so the protocol never promises checks Sky
+ * cannot perform today.
+ *
+ * @param {boolean} sky - the Sky path is enabled.
+ * @param {'host' | 'full'} skyChecks - check engine capability.
+ * @returns {string[]}
+ */
+function skyLines(sky, skyChecks) {
+  if (!sky) return []
+  /** @type {string[]} */
+  const lines = [
+    '- Путь Sky (инструмент sky_delegate): воркер правит отдельную копию проекта — исходный проект не тронут, выйти за границы write он не может. Одна задача за раз; границы — до 64 файлов.',
+    '- request_id (1–64 символа: буквы, цифры, дефис, подчёркивание) записывай в описание задачи на доске. Потерял ответ — sky_result с тем же project и request_id; отменить — sky_cancel.',
+  ]
+  if (skyChecks === 'full') {
+    lines.push(
+      '- Передавай проверки задачи в sky_delegate (checks): Sky прогонит их и вернёт кандидата уже проверенным. После SUCCEEDED прочитай дифф кандидата, при риске отдай ревьюеру (agent_preset "goorch-reviewer"), примени изменения в проект сам и закрой задачу.',
+    )
+  } else {
+    lines.push(
+      '- Сейчас движок проверок host: Sky НЕ запускает проектные тесты, только встроенную проверку целостности файла. После SUCCEEDED: прочитай дифф кандидата в каталоге candidate, при риске отдай ревьюеру (agent_preset "goorch-reviewer"), перенеси изменения в проект сам, прогони проверку из критерия сам, затем коммить и закрой задачу.',
+      '- Задачи, где проверку надо гонять в живом проекте, отдавай субагенту goorch-worker, а не Sky. Не запускай Sky и субагента на одну задачу одновременно.',
+    )
+  }
+  return lines
 }

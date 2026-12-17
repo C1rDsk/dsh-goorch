@@ -327,6 +327,17 @@ assert.match(policy.policyText({ role: 'reviewer' }), /APPROVE/)
 assert.match(policy.policyText({ role: 'review' }), /git diff/)
 assert.equal(policy.policyText({ role: 'nobody' }), '')
 
+/* the Sky path states what the installed check engine can really run */
+const leadHost = policy.policyText({ role: 'lead', sky: true, skyChecks: 'host' })
+assert.match(leadHost, /sky_delegate/)
+assert.match(leadHost, /НЕ запускает проектные тесты/, 'host wording is honest')
+assert.match(leadHost, /sky_result/)
+const leadFull = policy.policyText({ role: 'lead', sky: true, skyChecks: 'full' })
+assert.match(leadFull, /кандидата уже проверенным/)
+assert.doesNotMatch(leadFull, /НЕ запускает проектные тесты/, 'full wording drops the host caveat')
+assert.doesNotMatch(policy.policyText({ role: 'lead', sky: false }), /sky_delegate/)
+assert.doesNotMatch(policy.policyText({ role: 'worker' }), /sky_delegate/, 'workers keep the subagent path only')
+
 /* ------------------------------------------------------- declaration lint */
 
 /* Every plan-mode row in the patch must carry a non-empty config.section:
@@ -362,5 +373,4 @@ console.log('declaration lint OK (' + planModeRows + ' plan-mode row(s) carry a 
 console.log('policy section OK')
 console.log('client wiring OK')
 console.log('all GoOrch plugin checks passed')
-
 

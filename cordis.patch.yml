@@ -35,6 +35,9 @@
               maxWorkers: 5
               maxReturns: 2
               artifact: GoOrch.md
+              sky: true
+              # host: Sky проверяет только целостность файла; после Docker смените на full.
+              skyChecks: host
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
