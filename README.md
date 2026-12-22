@@ -78,42 +78,43 @@ GoOrch  GLM-5.3 → V4.1 Flash  3/9  ▶ 2  план ждёт  ⚠ 1  ▾
 ## Sky — воркер в изолированной копии
 
 К режиму подключён [Sky](https://github.com/teo-nex/Sky) v5 Beta (Rust-воркер, MCP-сервер).
-Установка на этой машине: `%USERPROFILE%\.sky-native-5.0.6`, провайдер **opencode-go** (родной
-эндпоинт `https://opencode.ai/zen/go/v1`, модель `deepseek-v4.1-flash`, effort `high`) — воркер
-Sky работает на той же подписке Go, что и исполнители-субагенты. MCP-строка `mcp-sky` живёт в
-**локальном profile patch** (`~/.dsh/profiles/desktop/cordis.patch.yml`) и содержит ключ — в
-этот репозиторий она не входит.
+Установка на этой машине: `%USERPROFILE%\.sky-native-5.0.6-docker` (Docker-движок), провайдер
+**opencode-go** (родной эндпоинт `https://opencode.ai/zen/go/v1`, модель `deepseek-v4.1-flash`,
+effort `high`) — воркер Sky работает на той же подписке Go, что и исполнители-субагенты.
+MCP-строка `mcp-sky` живёт в **локальном profile patch**
+(`~/.dsh/profiles/desktop/cordis.patch.yml`) и содержит ключ — в этот репозиторий она не входит.
 
 Инструменты, которые видит лид: `sky_delegate`, `sky_status`, `sky_result`, `sky_cancel`.
 
 | Параметр | Значение |
 |---|---|
 | Модель воркера | `deepseek-v4.1-flash` (та же подписка Go) |
-| Кэш | да — нативный провайдер шлёт `x-opencode-session` (в демо-прогоне 9216 из 13037 входных токенов были кэшем) |
-| Движок проверок | `host` — **проектные тесты Sky не запускает**, только встроенную проверку целостности файла |
+| Кэш | да — нативный провайдер шлёт `x-opencode-session` (в Docker-демо 2760 из 5896 входных токенов были кэшем) |
+| Движок проверок | `docker` — одноразовый контейнер без сети, образ `python@sha256:e123d49d…` |
 
-Протокол лида (секция `@local/go-orch/policy`, поля `sky` и `skyChecks`) честно отражает
-движок: пока `skyChecks: host`, лид переносит одобренного кандидата в проект и гоняет проверку
-сам; Sky — для изолированных правок с жёсткими границами, субагенты — для задач с реальными
-тестами. Смена на `full` — одна строка в `cordis.patch.yml` после появления Docker.
+Протокол лида (секция `@local/go-orch/policy`, поля `sky` и `skyChecks: full`): Sky прогоняет
+`checks` задачи в контейнере и возвращает уже проверенного кандидата; лид читает дифф,
+при риске отдаёт ревьюеру, переносит в проект и закрывает задачу. Субагенты остаются для
+задач, где проверку удобнее гонять в живом проекте.
 
-### Полные проверки (нужен Docker)
+### Установка Docker-режима (что уже сделано на этой машине)
 
-На Windows внешний чек-движок Sky требует Docker Desktop или Podman; `--engine host` умеет
-только встроенную file-проверку. Чтобы включить контейнерные проверки:
+На Windows внешний чек-движок Sky требует Docker Desktop (или Podman). Что было сделано:
 
-1. В терминале **с правами администратора**: `wsl --install --no-distribution`, затем
-   установить Docker Desktop и запустить его.
-2. Запинненный образ с инструментами проекта, например Python:
-   `docker pull docker.io/library/python@sha256:<digest>`.
-3. Sky `setup` одноразовый — нужна **новая установка** (новый префикс, затем
-   `install --prefix ...` и `setup --engine docker --image <image> --provider opencode-go
-   --key-env SKY_API_KEY --model deepseek-v4.1-flash`), после чего обновить пути в строке
-   `mcp-sky` и сменить `skyChecks: host` на `full` в `cordis.patch.yml` лида.
+1. `wsl --install --no-distribution` (нужны права администратора и перезагрузка) — WSL 3.0.5
+   работает, это backend Docker Desktop.
+2. Docker Desktop установлен, движок работает; в PATH дочернего процесса Sky добавлен
+   `C:\Program Files\Docker\Docker\resources\bin`.
+3. Запинненный образ Python:
+   `docker pull docker.io/library/python@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d`.
+4. Новый префикс Sky: `install --prefix %USERPROFILE%\.sky-native-5.0.6-docker` и
+   `setup --engine docker --image <image> --provider opencode-go --key-env SKY_API_KEY
+   --model deepseek-v4.1-flash --reasoning-effort high`; `doctor` → `ok: true`.
+5. Строка `mcp-sky` переведена на новый префикс, `skyChecks: full` в `cordis.patch.yml`.
 
-Диагностика: `& "$env:USERPROFILE\.sky-native-5.0.6\bin\sky-rs.exe" doctor` (с установленным
-`SKY_API_KEY` в окружении). Самопроверка воркера: `doctor` не проверяет маршрут opencode-go —
-живой прогон делается через `demo --engine host --allow-model-calls`.
+Диагностика: `& "$env:USERPROFILE\.sky-native-5.0.6-docker\bin\sky-rs.exe" doctor` (с
+установленным `SKY_API_KEY` и Docker в PATH). Самопроверка воркера:
+`demo --engine docker --allow-model-calls` (один запрос к Flash; проходит за ~6 с).
 
 ## Конфигурация
 
