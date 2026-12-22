@@ -17,6 +17,8 @@
  * - `sky`: mount the Sky delegation path for the lead (default true).
  * - `skyChecks`: `host` (file-integrity only, no project tests) or `full`
  *   (Sky runs the task's checks in a container). Default `host`.
+ * - `autonomous`: the lead runs without a human nearby (scheduled runs):
+ *   no questions, blocked work goes to the report instead.
  */
 
 export const name = 'goorch-policy'
@@ -49,6 +51,7 @@ export function policyText(config = {}) {
   const role = String(config.role || 'lead')
   const sky = config.sky !== false
   const skyChecks = config.skyChecks === 'full' ? 'full' : 'host'
+  const autonomous = config.autonomous === true
   const commits = config.commits !== false
   const rawWorkers = Number(config.maxWorkers)
   const maxWorkers = Number.isFinite(rawWorkers) && rawWorkers > 0 ? Math.trunc(rawWorkers) : 5
@@ -65,14 +68,20 @@ export function policyText(config = {}) {
       : 'После успешной проверки закоммить изменения задачи: `git add -- <только свои файлы>` и `git commit -m "GoOrch: <кратко>"`. Если git пишет про `index.lock` — подожди пару секунд и повтори один раз. Не пушь, не используй `git add -A`, не коммить чужие файлы.'
 
   if (role === 'lead') {
+    const returnsLine = autonomous
+      ? `- Исполнитель вернул задачу без успеха ${maxReturns} раза — дальше не отправляй. Остановись и зафиксируй в отчёте: что уже сделано, где упёрлись, какие варианты. Человека рядом нет — вопросов не задавай.`
+      : `- Исполнитель вернул задачу без успеха ${maxReturns} раза — дальше не отправляй. Остановись и спроси человека (ask_user_question): что уже сделано, где упёрлись, какие варианты.`
     return [
       '## Протокол GoOrch (лид)',
       '',
+      ...(autonomous
+        ? ['- Режим автономный (запуск по расписанию): человека рядом нет — не задавай вопросов, спорное и непроверяемое фиксируй в отчёте.']
+        : []),
       `- Доска обязательна. Каждая задача — team_task_create с критерием готовности, списком файлов (writeScopes) и зависимостями. Одна задача — один проверяемый результат.`,
       '- Планируй параллельные ветки: задачи без общей зависимости должны идти одновременно. Цепочка «каждая следующая после предыдущей» оправдана только реальной зависимостью — иначе исполнители простаивают.',
       `- Одновременно работают не больше ${maxWorkers} исполнителей. Запускай их инструментом subagent с agent_preset "goorch-worker".`,
       ...skyLines(sky, skyChecks),
-      `- Исполнитель вернул задачу без успеха ${maxReturns} раза — дальше не отправляй. Остановись и спроси человека (ask_user_question): что уже сделано, где упёрлись, какие варианты.`,
+      returnsLine,
       '- Проверку придумывай сам: команда должна действительно проверять критерий задачи, а не просто завершаться успехом.',
       `- Веди артефакт ${artifact} в корне рабочей папки: цель, план, задачи, принятые решения, статус. Обновляй его после каждой принятой задачи — он переживает компакцию контекста.`,
       `- ${commitLine}`,

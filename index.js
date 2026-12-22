@@ -18,6 +18,8 @@
 
 const DEFAULTS = {
   leadPreset: 'goorch',
+  /** Unattended lead (scheduled runs): same team and model, no plan gate. */
+  autoPreset: 'goorch-auto',
   workerPreset: 'goorch-worker',
   reviewerPreset: 'goorch-reviewer',
   /** Standalone diff review: no lead, no board, read-only. */
@@ -46,9 +48,12 @@ export const inject = ['tools', 'webServer']
 export function apply(ctx, config = {}) {
   const cfg = { ...DEFAULTS, ...(config || {}) }
   const leadPreset = String(cfg.leadPreset)
+  const autoPreset = String(cfg.autoPreset)
   const workerPreset = String(cfg.workerPreset)
   const reviewerPreset = String(cfg.reviewerPreset)
   const reviewPreset = String(cfg.reviewPreset)
+  /** Both lead presets: the interactive one and the unattended one. */
+  const isLeadPreset = (preset) => preset === leadPreset || preset === autoPreset
 
   /** Agents already initialized by this plugin instance. */
   const initialized = new WeakSet()
@@ -129,7 +134,7 @@ export function apply(ctx, config = {}) {
     if (!agent || routeChecked.has(agent)) return
     routeChecked.add(agent)
     if (!cfg.pinLeadModel) return
-    if (presetOf(agent) !== leadPreset) return
+    if (!isLeadPreset(presetOf(agent))) return
     const options = agent.options && typeof agent.options === 'object' ? agent.options : {}
     if (options.model || options.provider) return
     if (selection && selection.model === String(cfg.leadModel)) return
@@ -188,10 +193,10 @@ export function apply(ctx, config = {}) {
     const preset = presetOf(agent)
     if (preset === undefined) return false
     initialized.add(agent)
-    if (preset !== leadPreset) return true
+    if (!isLeadPreset(preset)) return true
     if (cfg.pinLeadModel) await pinLeadModel(agent)
     if (cfg.enableTeam) await enableTeam(agent)
-    if (cfg.startInPlanMode && source !== 'resume') enterPlanMode(agent)
+    if (preset === leadPreset && cfg.startInPlanMode && source !== 'resume') enterPlanMode(agent)
     return true
   }
 
@@ -220,7 +225,7 @@ export function apply(ctx, config = {}) {
 
   // A preset recorded after creation (or switched on a blank Session) still initializes.
   ctx.on('agent-preset/selected', (sessionId, presetId) => {
-    if (presetId !== leadPreset) return
+    if (!isLeadPreset(presetId)) return
     try {
       const agents = service('agents')
       const agent = agents && typeof agents.get === 'function' ? agents.get(sessionId) : undefined
@@ -267,6 +272,7 @@ export function apply(ctx, config = {}) {
 
       const preset = presetOf(agent) ?? null
       const isGo = preset === leadPreset
+        || preset === autoPreset
         || preset === workerPreset
         || preset === reviewerPreset
         || preset === reviewPreset
@@ -352,7 +358,7 @@ export function apply(ctx, config = {}) {
         capacity = null
       }
 
-      const warnings = buildWarnings({ preset, model, plan, team, leadPreset, reviewerPreset, reviewPreset })
+      const warnings = buildWarnings({ preset, model, plan, team, leadPreset, autoPreset, reviewerPreset, reviewPreset })
 
       return {
         ...base,
@@ -410,10 +416,10 @@ export function apply(ctx, config = {}) {
  * Advisory messages the panel shows above the board.
  * @param {any} input
  */
-function buildWarnings({ preset, model, plan, team, leadPreset, reviewerPreset, reviewPreset }) {
+function buildWarnings({ preset, model, plan, team, leadPreset, autoPreset, reviewerPreset, reviewPreset }) {
   /** @type {Array<{ level: 'warn' | 'info', text: string }>} */
   const warnings = []
-  if (preset === leadPreset) {
+  if (preset === leadPreset || preset === autoPreset) {
     const leadModel = model && model.model ? model.model : ''
     if (leadModel !== '' && leadModel !== 'glm-5.3') {
       warnings.push({ level: 'warn', text: `Лид работает на ${leadModel}, а не на GLM-5.3` })

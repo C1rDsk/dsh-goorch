@@ -175,6 +175,20 @@ assert.equal(nextCalled, true, 'pre-step hands control to the next listener')
 assert.equal(calls.model.length, 2, 'the first step pins the lead route')
 assert.equal(calls.model[1].sessionId, 'lead-3')
 
+/* the unattended lead: team on, model pinned, NO plan gate */
+const auto = makeAgent('auto-1')
+agentsById.set('auto-1', auto)
+sessions.set('auto-1', 'goorch-auto')
+await handlers.get('agent/created')({ agent: auto, source: 'startup' })
+await new Promise((resolve) => setTimeout(resolve, 50))
+assert.deepEqual(calls.team, [['lead-1', true], ['lead-2', true], ['auto-1', true]], 'auto lead enables the board')
+assert.deepEqual(calls.plan, [true], 'auto lead never enters plan mode')
+assert.equal(calls.model.length, 3, 'auto lead is pinned to GLM-5.3')
+assert.equal(calls.model[2].sessionId, 'auto-1')
+const autoState = await (await calls.routes[0].resource(new Request('http://local/go-orch/state?session=auto-1'))).json()
+assert.equal(autoState.go, true)
+assert.equal(autoState.preset, 'goorch-auto')
+
 /* the state route answers with the board, the model and the executors */
 const response = await calls.routes[0].resource(new Request('http://local/go-orch/state?session=lead-1'))
 const state = await response.json()
@@ -327,6 +341,12 @@ assert.match(policy.policyText({ role: 'reviewer' }), /APPROVE/)
 assert.match(policy.policyText({ role: 'review' }), /git diff/)
 assert.equal(policy.policyText({ role: 'nobody' }), '')
 
+/* the unattended protocol never sends the lead to ask a human */
+const autoLead = policy.policyText({ role: 'lead', autonomous: true })
+assert.match(autoLead, /Режим автономный/)
+assert.doesNotMatch(autoLead, /ask_user_question/)
+assert.match(policy.policyText({ role: 'lead' }), /ask_user_question/)
+
 /* the Sky path states what the installed check engine can really run */
 const leadHost = policy.policyText({ role: 'lead', sky: true, skyChecks: 'host' })
 assert.match(leadHost, /sky_delegate/)
@@ -373,4 +393,3 @@ console.log('declaration lint OK (' + planModeRows + ' plan-mode row(s) carry a 
 console.log('policy section OK')
 console.log('client wiring OK')
 console.log('all GoOrch plugin checks passed')
-

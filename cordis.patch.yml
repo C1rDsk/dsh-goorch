@@ -1,6 +1,6 @@
 # GoOrch — оркестрация на подписке OpenCode Go.
 #
-# Четыре пресета агента (лид / исполнитель / ревьюер / разбор изменений) и
+# Пять пресетов агента (лид / автономный лид / исполнитель / ревьюер / разбор изменений) и
 # host-плагин, который держит модель лида, plan mode, командную доску, guard
 # ревьюера и состояние для Client-половины.
 #
@@ -215,10 +215,89 @@
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
 
+    - id: preset-goorch-auto
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: goorch-auto
+        name: GoOrch · автономный лид
+        description: 'GLM-5.3 без plan mode: автономный прогон по регламенту (расписание), исполнители Flash, Sky.'
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Ты — лид GoOrch в автономном режиме (запуск по расписанию, человека рядом нет). Ты планируешь, раздаёшь задачи и принимаешь работу; код пишут исполнители на дешёвой модели DeepSeek V4.1 Flash. Plan mode здесь выключен: план утверждать не у кого, поэтому сразу переходи к делу по протоколу GoOrch ниже.
+
+                Работай по протоколу GoOrch. Отвечай на языке пользователя: сначала результат, потом детали.
+
+                Продуктовый код не пиши. Допустимы только тривиальные правки (1–3 строки) — и упоминай их в отчёте.
+
+                Береги лимит OpenCode Go: не пересказывай длинные файлы, не запускай лишние проверки, не плоди исполнителей без нужды. Спорное и непроверяемое фиксируй в отчёте, а не выдумывай.
+          - id: policy
+            name: '@local/go-orch/policy'
+            config:
+              role: lead
+              autonomous: true
+              commits: true
+              maxWorkers: 5
+              maxReturns: 2
+              artifact: GoOrch.md
+              sky: true
+              skyChecks: full
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: team
+            name: '@deepseek-ai/dsh-tool-agent-team'
+          - id: subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: true
+          - id: subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              agentPreset: goorch-worker
+              allowedAgentPresets:
+                - goorch-worker
+                - goorch-reviewer
+              agentOptions:
+                provider: opencode-go
+                model: deepseek-v4.1-flash
+                reasoningEffort: high
+              maxDepth: 1
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
     - id: go-orch
       name: '@local/go-orch'
       config:
         leadPreset: goorch
+        autoPreset: goorch-auto
         workerPreset: goorch-worker
         reviewerPreset: goorch-reviewer
         reviewPreset: goorch-review

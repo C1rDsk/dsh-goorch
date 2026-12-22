@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
 
       const pieces = []
       pieces.push(h('span', { className: 'dsh-go-badge', key: 'badge' }, 'GoOrch'))
-      if (state.preset === 'goorch') {
+      if (state.preset === 'goorch' || state.preset === 'goorch-auto') {
         pieces.push(h('span', { className: 'dsh-go-route', key: 'route' },
           h('span', { className: 'dsh-go-strong' }, shortModel(lead && lead.model)),
           h('span', { className: 'dsh-go-muted' }, ' → '),

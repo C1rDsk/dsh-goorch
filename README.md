@@ -39,11 +39,12 @@ GoOrch  GLM-5.3 → V4.1 Flash  3/9  ▶ 2  план ждёт  ⚠ 1  ▾
 предупреждения. Данные берёт host-маршрут `/go-orch/state`; остаток лимита Go остаётся
 у плагина лимитов.
 
-## Четыре пресета
+## Пять пресетов
 
 | Пресет | Роль | Что делает |
 |---|---|---|
 | `GoOrch · лид` | GLM-5.3 | Разведка → план через `exit_plan_mode` → доска задач → до 5 исполнителей → приёмка. Код не пишет. |
+| `GoOrch · автономный лид` | GLM-5.3 | То же без plan mode: для запусков по расписанию, где человека рядом нет. Вопросов не задаёт, спорное — в отчёт. |
 | `GoOrch · исполнитель` | DeepSeek V4.1 Flash | Claim задачи → правки в `writeScopes` → проверка → коммит → отчёт. Субагентов нет. |
 | `GoOrch · ревьюер` | DeepSeek V4.1 Flash | Чистый контекст, только чтение. Вердикт APPROVE / REQUEST_CHANGES. |
 | `GoOrch · разбор изменений` | DeepSeek V4.1 Flash | Отдельный сценарий без лида: смотрит готовый дифф/ветку и выдаёт вердикт. |
@@ -61,6 +62,7 @@ GoOrch  GLM-5.3 → V4.1 Flash  3/9  ▶ 2  план ждёт  ⚠ 1  ▾
 | `maxReturns` | `2` | сколько раз задача возвращается исполнителю, прежде чем лид спросит человека |
 | `artifact` | `GoOrch.md` | файл плана и статуса, который ведёт лид |
 | `role` | — | `lead` / `worker` / `reviewer` / `review` |
+| `autonomous` | `false` | лид без человека: не задаёт вопросов, блокировки — в отчёт |
 | `sky` | `true` | путь Sky в протоколе лида |
 | `skyChecks` | `host` | `host` (файл-проверка только) или `full` (контейнерные проверки Sky) |
 
@@ -120,7 +122,7 @@ MCP-строка `mcp-sky` живёт в **локальном profile patch**
 
 | Поле | По умолчанию | Смысл |
 |---|---|---|
-| `leadPreset` / `workerPreset` / `reviewerPreset` / `reviewPreset` | `goorch` / `goorch-worker` / `goorch-reviewer` / `goorch-review` | id пресетов |
+| `leadPreset` / `autoPreset` / `workerPreset` / `reviewerPreset` / `reviewPreset` | `goorch` / `goorch-auto` / `goorch-worker` / `goorch-reviewer` / `goorch-review` | id пресетов |
 | `pinLeadModel` | `true` | переводить новую сессию на модель лида |
 | `leadModel` / `leadReasoningEffort` | `glm-5.3` / `high` | маршрут лида |
 | `startInPlanMode` | `true` | входить в plan mode при старте |
@@ -131,7 +133,7 @@ MCP-строка `mcp-sky` живёт в **локальном profile patch**
 
 ## Проверка после установки
 
-1. `plugin_manager` → `list_plugins`: `preset-goorch`, `preset-goorch-worker`, `preset-goorch-reviewer`, `preset-goorch-review`, `go-orch` в состоянии `active`.
+1. `plugin_manager` → `list_plugins`: `preset-goorch`, `preset-goorch-auto`, `preset-goorch-worker`, `preset-goorch-reviewer`, `preset-goorch-review`, `go-orch` в состоянии `active`.
 2. Новая сессия с пресетом «GoOrch · лид»: стартует в plan mode, в композере появляется строка GoOrch.
 3. План утверждён → задачи на доске → исполнители → коммиты `GoOrch: …`.
 4. `/goorch` в сессии показывает сводку.
@@ -149,5 +151,5 @@ MCP-строка `mcp-sky` живёт в **локальном profile patch**
 - Доска не блокирует файлы: `writeScopes` — предупреждение, а не лок. Параллелизм держится на протоколе и непересекающихся областях.
 - Модель исполнителя фиксируется при спавне.
 - Ревьюер и разбор могут запускать `pwsh` (нужно для проверок), поэтому «только чтение» — это guard на `write`/`edit` плюс дисциплина промпта.
-- `goorch-worker`, `goorch-reviewer`, `goorch-review` видны в списке пресетов — скрыть штатно нельзя.
+- `goorch-auto`, `goorch-worker`, `goorch-reviewer`, `goorch-review` видны в списке пресетов — скрыть штатно нельзя.
 - Коммиты делает исполнитель, поэтому в рабочей папке должен быть git-репозиторий с настроенным автором; иначе `git commit` вернёт ошибку и это уйдёт в отчёт.
