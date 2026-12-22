@@ -17,6 +17,19 @@ remaining percentages, the exact reset time, and, on the monthly meter, the days
 refreshes once a minute and when the window regains focus; when a refresh fails it keeps the last values and marks
 them with a dot.
 
+## Tariff windows (peak / off-peak)
+
+Next to the row title a small badge names the current tariff period for the plan's DeepSeek models, computed from the
+Moscow clock inside the page (UTC+3, no DST) — no request is involved:
+
+- **peak ×2** — weekdays (Mon–Fri) 04:00–07:00 and 09:00–13:00 MSK: usage counts double against the Go allowance;
+- **off-peak** — weekdays 07:00–09:00 and 13:00–04:00 next day, and the whole weekend: the base tariff.
+
+The badge tooltip carries the full schedule and the time the current period ends, so a long run can be planned around
+the next changeover. The windows live in the `PEAK_WINDOWS` constant in `client.js`; edit them there if OpenCode
+revises the plan. The badge is drawn on the meters row and on the error row alike, because the schedule does not
+depend on the usage endpoint.
+
 ## Install
 
 This package is a profile bundle: `package.json` declares `dsh.bundle.patch` (the Host row) and `dsh.client` (the Web
@@ -42,6 +55,8 @@ half uses the shipped `conversation.composer.dock`, `conversation.input.model.op
 reads the model picker's `ctx.modelDirectories` store, including its internal catalog store for restoring the
 unfiltered list. Re-check the meters, the guard, and the catastrophe switch after upgrading the Harness.
 
+The tariff badge (1.3.0) needs no new API: it is pure clock arithmetic in the page.
+
 ## Model switch guard
 
 **GoOrch exception.** When the [GoOrch](../../plugins/go-orch) plugin is installed and the
@@ -51,16 +66,17 @@ on GLM-5.3 by design and is covered by the same Go plan. The guard asks the GoOr
 that session only. Without the GoOrch plugin nothing changes.
 
 A second dock row reads the Session's selected model from the same per-session model directory the composer's model
-picker writes. While the selection is `deepseek-v4.1-flash` (or `deepseek-v4.1-flash-free`) the row stays hidden. Any
-other provider/model pair shows the warning:
+picker writes. While the selection is one of the Go-plan models — `deepseek-v4.1-flash`, `deepseek-v4.1-flash-free` or
+`glm-5.3` — the row stays hidden. Any other provider/model pair shows the warning:
 
 ```
 ⚠ НЕ ТРОГАЙ, ДЕНЯК НЕ БУДЕТ
 ```
 
-The warning disappears as soon as Flash is selected again and follows the selection live, without a reload. The tooltip
-names the selected provider/model and asks for Flash back. The allowed list is the `ALLOWED_MODELS` constant in
-`client.js` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-free`).
+The warning disappears as soon as a Go-plan model is selected again and follows the selection live, without a reload.
+The tooltip names the selected provider/model and asks to switch back. The allowed list is the `ALLOWED_MODELS`
+constant in `client.js` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-free`, `glm-5.3`); GLM-5.3 is on it because it
+draws from the same Go allowance, just at a higher rate.
 
 On the switch itself the guard also raises a frame-wide toast in the `shell.overlay` layer, centred on the screen: the
 same warning text plus the selected model. It dismisses itself after eight seconds, up to three stack, and is not shown
@@ -70,9 +86,9 @@ when a Session merely opens with a non-Flash model already selected — the dock
 
 The composer's model menu gains one switch in its root pane, under the Model and Effort cells:
 
-- **Off (default).** The shared model directory both model entries render from is filtered to the free DeepSeek Flash
-  route: the composer's model list and the `/model` popup list only that model, the empty provider groups disappear,
-  and a Session already sitting on a paid model is moved back to Flash right away.
+- **Off (default).** The shared model directory both model entries render from is filtered to the OpenCode Go models:
+  the composer's model list and the `/model` popup show DeepSeek Flash and GLM-5.3, the empty provider groups
+  disappear, and a Session already sitting on a paid model is moved back to the first Go-plan model right away.
 - **On.** The untouched catalog comes back and every model is listed again; the guard row and the toast then cover the
   paid selection.
 

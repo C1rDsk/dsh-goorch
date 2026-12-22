@@ -18,16 +18,21 @@ window.__ModuleLoader__.load({
     const POLL_MS = 60_000
 
     /**
-     * Models that leave the allowance alone. While the session's selected model is one of
-     * these, the guard row stays hidden; any other selection shows the warning.
+     * Models that leave the allowance alone: everything the OpenCode Go plan covers at
+     * its normal rate. While the session's selected model is one of these, the guard row
+     * stays hidden; any other selection shows the warning. GLM-5.3 shares the same Go
+     * allowance, so it is on this list — the "financial catastrophe" filter keeps it
+     * selectable, and selecting it draws no warning.
      */
-    const ALLOWED_MODELS = ['deepseek-v4.1-flash', 'deepseek-v4.1-flash-free']
+    const ALLOWED_MODELS = ['deepseek-v4.1-flash', 'deepseek-v4.1-flash-free', 'glm-5.3']
 
     /**
-     * GoOrch Sessions run their lead on GLM-5.3 on purpose — it is part of the same
-     * OpenCode Go plan, just a different role. The Flash-only guard would be wrong
-     * there, so one cheap read tells the guard to stand down for that session.
-     * A profile without the GoOrch plugin simply answers nothing and nothing changes.
+     * GoOrch Sessions pick their models by design: the lead runs on GLM-5.3 and the
+     * workers on DeepSeek Flash, both inside the Go plan. With GLM-5.3 allowed this
+     * stand-down is mostly redundant, but it keeps the guard silent in a GoOrch
+     * session even if its model is moved elsewhere. One cheap read per session
+     * (60 s cache); a profile without the GoOrch plugin answers nothing and nothing
+     * changes.
      */
     const GOORCH_ROUTE = '/go-orch/state'
     const goorchCache = new Map()
@@ -51,6 +56,48 @@ window.__ModuleLoader__.load({
         .catch(() => false)
     }
 
+    /**
+     * OpenCode Go tariff windows for the DeepSeek models, in Moscow time (UTC+3, no DST).
+     * Peak minutes count double against the Go allowance; everything else — the weekday
+     * morning valley between the two peaks, weekday afternoons through the night, and the
+     * whole weekend — is the base tariff.
+     */
+    const MSK_OFFSET_MS = 3 * 3_600_000
+    const PEAK_WINDOWS = [
+      { from: 4 * 60, to: 7 * 60 },
+      { from: 9 * 60, to: 13 * 60 },
+    ]
+
+    /** The Moscow clock right now: minutes since midnight and the weekday (0 = Sunday). */
+    function mskClock(now) {
+      const shifted = new Date(now.getTime() + MSK_OFFSET_MS)
+      return {
+        minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+        weekday: shifted.getUTCDay(),
+      }
+    }
+
+    /** Whether `now` falls inside a peak window; weekends never peak. */
+    function isPeak(now) {
+      const { minutes, weekday } = mskClock(now)
+      if (weekday === 0 || weekday === 6) return false
+      return PEAK_WINDOWS.some((window) => minutes >= window.from && minutes < window.to)
+    }
+
+    /**
+     * The first minute at which the tariff flips (04:00, 07:00, 09:00, 13:00, or midnight into
+     * the weekend), rounded to the minute. The schedule repeats daily, so the null return —
+     * kept for safety — simply hides the changeover caption.
+     */
+    function nextTariffChange(now) {
+      const current = isPeak(now)
+      for (let offset = 1; offset <= 24 * 60 + 1; offset += 1) {
+        const at = new Date(now.getTime() + offset * 60_000)
+        if (isPeak(at) !== current) return at
+      }
+      return null
+    }
+
     /** Fan-out shared by the composer row (which observes the session model) and the toast host. */
     const alertHub = (() => {
       const listeners = new Set()
@@ -72,8 +119,9 @@ window.__ModuleLoader__.load({
     })()
 
     /**
-     * "Financial catastrophe" switch: off keeps the model list to the free Flash route;
-     * on gives every model back. Persisted per page in localStorage.
+     * "Financial catastrophe" switch: off keeps the model list to the OpenCode Go
+     * models (DeepSeek Flash, GLM-5.3); on gives every model back. Persisted per
+     * page in localStorage.
      */
     const MODE_KEY = 'opencode-go.financial-catastrophe'
     const modeStore = (() => {
@@ -110,7 +158,7 @@ window.__ModuleLoader__.load({
       }
     })()
 
-    /** True while only the free Flash route may be offered in the model list. */
+    /** True while only the OpenCode Go models may be offered in the model list. */
     function restricted() {
       return !modeStore.get()
     }
@@ -265,12 +313,17 @@ window.__ModuleLoader__.load({
         'tip.limited': '{win}: limit reached',
         'tip.subscription': 'subscription: {days} days left',
         'guard.warning': "DON'T TOUCH — NO MONEY",
-        'guard.detail': 'Model {model} is selected. Switch back to DeepSeek Flash to stay on the plan.',
+        'guard.detail': 'Model {model} is selected. Switch back to DeepSeek Flash or GLM-5.3 to stay on the plan.',
         'guard.model': 'model: {model}',
         'catastrophe.label': 'Financial catastrophe',
-        'catastrophe.off': 'only DeepSeek Flash',
+        'catastrophe.off': 'only DeepSeek Flash and GLM-5.3',
         'catastrophe.on': 'all models',
-        'catastrophe.hint': 'Off keeps the model list to the free DeepSeek Flash route and moves a paid selection back to Flash. On gives every model back — they cost money.',
+        'catastrophe.hint': 'Off keeps the model list to the OpenCode Go models (DeepSeek Flash, GLM-5.3) and moves a paid selection back to one of them. On gives every model back — they cost money.',
+        'tariff.peak': 'peak ×2',
+        'tariff.off': 'off-peak',
+        'tariff.tip.peak': 'Peak hours — the Go allowance burns ×2. Weekdays 04:00–07:00 and 09:00–13:00 MSK.',
+        'tariff.tip.off': 'Cheap hours — base tariff: weekdays 07:00–09:00 and 13:00–04:00 next day, weekends all day (MSK).',
+        'tariff.until': '{state} until {time}',
         'error.missing': 'OpenCode Go key not set',
         'error.rejected': 'OpenCode Go key rejected',
         'error.unavailable': 'OpenCode Go usage unavailable',
@@ -291,12 +344,17 @@ window.__ModuleLoader__.load({
         'tip.limited': '{win}：已达上限',
         'tip.subscription': '订阅剩余 {days} 天',
         'guard.warning': '别动，没有钱啦',
-        'guard.detail': '当前模型 {model}，请切回 DeepSeek Flash 以留在套餐内。',
+        'guard.detail': '当前模型 {model}，请切回 DeepSeek Flash 或 GLM-5.3 以留在套餐内。',
         'guard.model': '模型：{model}',
         'catastrophe.label': '财务灾难',
-        'catastrophe.off': '仅 DeepSeek Flash',
+        'catastrophe.off': '仅 Flash 和 GLM-5.3',
         'catastrophe.on': '全部模型',
-        'catastrophe.hint': '关闭时模型列表只保留免费的 DeepSeek Flash，已选的付费模型会切回它；开启时所有模型可用，但会产生费用。',
+        'catastrophe.hint': '关闭时模型列表只保留 Go 套餐内的 DeepSeek Flash 和 GLM-5.3，已选的付费模型会切回其中之一；开启时所有模型可用，但会产生费用。',
+        'tariff.peak': '高峰 ×2',
+        'tariff.off': '平峰',
+        'tariff.tip.peak': '高峰时段——Go 额度消耗 ×2。工作日 04:00–07:00 与 09:00–13:00（莫斯科时间）。',
+        'tariff.tip.off': '优惠时段——基础资费：工作日 07:00–09:00 与 13:00–次日 04:00，周末全天（莫斯科时间）。',
+        'tariff.until': '{state}，{time} 结束',
         'error.missing': '未设置 OpenCode Go 密钥',
         'error.rejected': 'OpenCode Go 密钥被拒绝',
         'error.unavailable': '无法获取 OpenCode Go 用量',
@@ -317,12 +375,17 @@ window.__ModuleLoader__.load({
         'tip.limited': '{win}: лимит исчерпан',
         'tip.subscription': 'подписка: осталось {days} дн',
         'guard.warning': 'НЕ ТРОГАЙ, ДЕНЯК НЕ БУДЕТ',
-        'guard.detail': 'Выбрана модель {model}. Верните DeepSeek Flash, чтобы не платить.',
+        'guard.detail': 'Выбрана модель {model}. Верните DeepSeek Flash или GLM-5.3, чтобы не платить.',
         'guard.model': 'модель: {model}',
         'catastrophe.label': 'Финансовая катастрофа',
-        'catastrophe.off': 'только DeepSeek Flash',
+        'catastrophe.off': 'только Flash и GLM-5.3',
         'catastrophe.on': 'все модели',
-        'catastrophe.hint': 'Выкл.: в списке моделей остаётся только бесплатный DeepSeek Flash, а выбранная платная модель возвращается на него. Вкл.: доступны все модели — они стоят денег.',
+        'catastrophe.hint': 'Выкл.: в списке моделей остаются только модели подписки Go — DeepSeek Flash и GLM-5.3, выбранная платная модель возвращается на одну из них. Вкл.: доступны все модели — они стоят денег.',
+        'tariff.peak': 'peak ×2',
+        'tariff.off': 'off-peak',
+        'tariff.tip.peak': 'Дорогие часы — расход квоты Go ×2. Будни (пн–пт) 04:00–07:00 и 09:00–13:00 МСК.',
+        'tariff.tip.off': 'Дешёвые часы — базовый тариф: будни 07:00–09:00 и 13:00–04:00 (следующего дня), выходные — круглосуточно (МСК).',
+        'tariff.until': '{state} до {time}',
         'error.missing': 'Ключ OpenCode Go не задан',
         'error.rejected': 'Ключ OpenCode Go отклонён',
         'error.unavailable': 'Данные OpenCode Go недоступны',
@@ -459,6 +522,16 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Clock time (HH:MM) of a tariff boundary in the active UI language. */
+    function boundaryText(value, locale) {
+      if (!value) return ''
+      try {
+        return value.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+      } catch {
+        return value.toLocaleTimeString()
+      }
+    }
+
     /** Remaining time until a reset timestamp, split into the largest useful unit. */
     function remainingParts(value) {
       if (!value) return null
@@ -531,6 +604,34 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * The tariff badge for the meters row. The DeepSeek models on the Go plan count double
+     * against the allowance inside two weekday peak windows and stay at the base tariff
+     * otherwise, so the badge names the current period — computed from the Moscow clock in
+     * the page, no request involved — and its tooltip carries the schedule and the next
+     * changeover. Re-renders ride the usage poll.
+     */
+    function TariffBadge(props) {
+      const { ctx, t, locale } = props
+      useLocaleRevision(ctx)
+      const now = new Date()
+      const peak = isPeak(now)
+      const state = t(peak ? 'tariff.peak' : 'tariff.off')
+      const change = nextTariffChange(now)
+      const until = change ? boundaryText(change, locale) : ''
+      const tip = [
+        t(peak ? 'tariff.tip.peak' : 'tariff.tip.off'),
+        until ? t('tariff.until', { state, time: until }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      return h(
+        'span',
+        { className: 'dsh-ocgo-tariff ' + (peak ? 'dsh-ocgo-tariff--peak' : 'dsh-ocgo-tariff--off'), title: tip },
+        state,
+      )
+    }
+
     function UsageMeters(props) {
       const { ctx } = props
       useLocaleRevision(ctx)
@@ -563,6 +664,7 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'dsh-ocgo-root dsh-ocgo-root--error', role: 'status' },
           h('span', { className: 'dsh-ocgo-title' }, t('title')),
+          h(TariffBadge, { ctx, t, locale }),
           h('span', { className: 'dsh-ocgo-error' }, errorText),
         )
       }
@@ -578,6 +680,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'dsh-ocgo-root', role: 'status', 'aria-label': t('title'), title: rootTitle },
         h('span', { className: 'dsh-ocgo-title' }, t('title')),
+        h(TariffBadge, { ctx, t, locale }),
         WINDOWS.map((item) => {
           const isMonthly = item.key === 'monthly'
           const meter = data && data.usage ? data.usage[item.key] : undefined
@@ -597,8 +700,9 @@ window.__ModuleLoader__.load({
 
     /**
      * The switch guard: the session's selected model, read from the same per-session model
-     * directory the composer picker writes, outside ALLOWED_MODELS shows the warning; Flash
-     * hides it again. Renders nothing while the selection is unknown or not yet loaded.
+     * directory the composer picker writes, outside ALLOWED_MODELS shows the warning; any
+     * Go-plan model (DeepSeek Flash, GLM-5.3) hides it again. Renders nothing while the
+     * selection is unknown or not yet loaded.
      */
     function GuardRow(props) {
       const { ctx, directory } = props
@@ -685,8 +789,8 @@ window.__ModuleLoader__.load({
 
     /**
      * The "financial catastrophe" switch inside the model menu's root pane. Off keeps the
-     * shared model list to the free Flash route (the filter above) and moves a paid
-     * selection back to it; on restores every model.
+     * shared model list to the OpenCode Go models (the filter above) and moves a paid
+     * selection back to one of them; on restores every model.
      */
     function CatastropheSwitch(props) {
       const { ctx, directory } = props
@@ -751,6 +855,9 @@ window.__ModuleLoader__.load({
 .dsh-ocgo-meter__value{min-width:26px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}
 .dsh-ocgo-error{color:var(--dsw-alias-state-error-primary)}
 .dsh-ocgo-stale{color:var(--dsw-alias-state-warn-primary);font-size:1.2em;line-height:1}
+.dsh-ocgo-tariff{white-space:nowrap;border-radius:999px;padding:0 6px;font-size:.92em;line-height:16px;font-weight:500}
+.dsh-ocgo-tariff--peak{color:var(--dsw-alias-state-warn-primary)}
+.dsh-ocgo-tariff--off{color:var(--dsw-alias-label-secondary)}
 .dsh-ocgo-guard{display:flex;align-items:center;gap:6px;min-height:18px;padding:2px 2px 0;font-size:var(--dsh-content-font-size-secondary,11px);font-weight:600;line-height:1.45;color:var(--dsw-alias-state-error-primary);user-select:none}
 .dsh-ocgo-guard__mark{font-size:1.1em;line-height:1}
 .dsh-ocgo-guard__text{white-space:nowrap}
