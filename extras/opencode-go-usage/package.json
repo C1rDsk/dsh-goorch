@@ -1,8 +1,8 @@
 {
   "name": "@local/opencode-go-usage",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
-  "description": "OpenCode Go usage meters under the composer, a warning when the model leaves DeepSeek Flash, a financial-catastrophe switch that keeps the model list to Flash, and the 5-hour, weekly, and monthly allowance from opencode.ai",
+  "description": "OpenCode Go usage meters under the composer, a warning when the model leaves DeepSeek Flash, a financial-catastrophe switch that keeps the model list to Flash, the 5-hour, weekly, and monthly allowance from opencode.ai, and a peak/off-peak tariff badge for the plan's DeepSeek windows",
   "type": "module",
   "exports": {
     ".": "./index.js",

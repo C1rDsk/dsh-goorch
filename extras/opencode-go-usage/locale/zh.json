@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "OpenCode Go 用量",
-    "description": "在输入框下方显示 OpenCode Go 的 5 小时、每周和每月额度还剩多少、订阅还剩几天，并在会话模型从 DeepSeek Flash 切换走时给出警告；每分钟通过 OPENCODE_GO_API_KEY 从 opencode.ai 刷新一次，不会发起模型请求。"
+    "description": "在输入框下方显示 OpenCode Go 的 5 小时、每周和每月额度还剩多少、订阅还剩几天，并在会话模型从 DeepSeek Flash 切换走时给出警告；额度角标按莫斯科时间显示高峰（×2，工作日 04:00–07:00 与 09:00–13:00）与平峰时段。每分钟通过 OPENCODE_GO_API_KEY 从 opencode.ai 刷新一次，不会发起模型请求。"
   }
 }
