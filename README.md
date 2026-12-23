@@ -15,7 +15,7 @@
 ## Установка
 
 ```powershell
-git clone https://github.com/<owner>/dsh-goorch.git
+git clone https://github.com/C1rDsk/dsh-goorch.git
 ```
 
 Затем в DSH: **Plugins → Add plugin** и указать каталог клона (agent-side —
@@ -80,7 +80,7 @@ GoOrch  GLM-5.3 → V4.1 Flash  3/9  ▶ 2  план ждёт  ⚠ 1  ▾
 ## Sky — воркер в изолированной копии
 
 К режиму подключён [Sky](https://github.com/teo-nex/Sky) v5 Beta (Rust-воркер, MCP-сервер).
-Установка на этой машине: `%USERPROFILE%\.sky-native-5.0.6-docker` (Docker-движок), провайдер
+Sky ставится в отдельный префикс (например, `%USERPROFILE%\.sky-native`), движок проверок — Docker; провайдер
 **opencode-go** (родной эндпоинт `https://opencode.ai/zen/go/v1`, модель `deepseek-v4.1-flash`,
 effort `high`) — воркер Sky работает на той же подписке Go, что и исполнители-субагенты.
 MCP-строка `mcp-sky` живёт в **локальном profile patch**
@@ -99,24 +99,27 @@ MCP-строка `mcp-sky` живёт в **локальном profile patch**
 при риске отдаёт ревьюеру, переносит в проект и закрывает задачу. Субагенты остаются для
 задач, где проверку удобнее гонять в живом проекте.
 
-### Установка Docker-режима (что уже сделано на этой машине)
+### Установка Sky в Docker-режиме (Windows)
 
-На Windows внешний чек-движок Sky требует Docker Desktop (или Podman). Что было сделано:
+На Windows внешний чек-движок Sky требует Docker Desktop (или Podman).
 
-1. `wsl --install --no-distribution` (нужны права администратора и перезагрузка) — WSL 3.0.5
-   работает, это backend Docker Desktop.
-2. Docker Desktop установлен, движок работает; в PATH дочернего процесса Sky добавлен
-   `C:\Program Files\Docker\Docker\resources\bin`.
-3. Запинненный образ Python:
+1. `wsl --install --no-distribution` (нужны права администратора и перезагрузка) — WSL станет
+   backend'ом Docker Desktop.
+2. Установите и запустите Docker Desktop; добавьте
+   `C:\Program Files\Docker\Docker\resources\bin` в PATH дочернего процесса Sky.
+3. Запинните образ:
    `docker pull docker.io/library/python@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d`.
-4. Новый префикс Sky: `install --prefix %USERPROFILE%\.sky-native-5.0.6-docker` и
-   `setup --engine docker --image <image> --provider opencode-go --key-env SKY_API_KEY
-   --model deepseek-v4.1-flash --reasoning-effort high`; `doctor` → `ok: true`.
-5. Строка `mcp-sky` переведена на новый префикс, `skyChecks: full` в `cordis.patch.yml`.
+4. Установите Sky в свой префикс: `install --prefix <префикс>`, затем
+   `setup --engine docker --image <образ> --provider opencode-go --key-env SKY_API_KEY
+   --model deepseek-v4.1-flash --reasoning-effort high`; проверьте `doctor` → `ok: true`.
+5. Подключите MCP-строку `mcp-sky` в **локальный** profile patch
+   (`~/.dsh/profiles/desktop/cordis.patch.yml`): transport stdio, команда
+   `<префикс>\bin\sky-rs.exe serve`, ключ `SKY_API_KEY` из локального credential store — в
+   репозиторий он не входит. В `cordis.patch.yml` плагина включите `skyChecks: full`.
 
-Диагностика: `& "$env:USERPROFILE\.sky-native-5.0.6-docker\bin\sky-rs.exe" doctor` (с
-установленным `SKY_API_KEY` и Docker в PATH). Самопроверка воркера:
-`demo --engine docker --allow-model-calls` (один запрос к Flash; проходит за ~6 с).
+Диагностика: `& "<префикс>\bin\sky-rs.exe" doctor` (с установленным `SKY_API_KEY` и Docker в
+PATH). Самопроверка воркера: `demo --engine docker --allow-model-calls` (один запрос к Flash;
+проходит за ~6 с).
 
 ## Конфигурация
 
